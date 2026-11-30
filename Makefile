@@ -372,7 +372,12 @@ test-rdsadmin: deps ## Test the RDSADMIN-only profile exceptions (fake SQL, no D
 	  controls/rdsadmin_exceptions_test.rb
 
 .PHONY: tests
-tests: check test-go test-bats test-vcap test-rdsadmin ## Run all no-DB checks: profile validity + oraquery + shell unit tests
+tests: check test-go test-bats test-vcap test-rdsadmin test-validation ## Run all no-DB checks: profile validity + oraquery + shell unit tests
+
+.PHONY: test-validation
+test-validation: build-local ## Test runner JSON summaries and exit codes (fake auditor, no DB)
+	docker run --rm -v "$(CURDIR)":/share:ro -w /share \
+	  --entrypoint bash $(RUNNER_IMAGE) runner/tests/run-validation.sh
 
 .PHONY: verify
 verify: tests build ## One-command verify: profile loads + unit tests pass + runner image builds (no DB)

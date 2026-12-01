@@ -1,3 +1,5 @@
+#!/bin/bash
+
 ############
 # Smoke Test
 # 1. create a space
@@ -10,9 +12,9 @@
 # CF_PASSWORD
 cf auth
 
-cf target -o $CF_ORG
-cf create-space $CF_SPACE
-cf target -s $CF_SPACE
+cf target -o "$CF_ORG"
+cf create-space "$CF_SPACE"
+cf target -s "$CF_SPACE"
 cf create-service aws-rds medium-oracle-se2 oracle-db --wait
 
 # CF_DOCKER_PASSWORD
@@ -23,8 +25,8 @@ cf push auditor --docker-image "$ECR_IMAGE" --docker-username "$CF_DOCKER_USER" 
 cf bs auditor oracle-db
 cf restart auditor
 
-cf ssh auditor -c "/usr/local/bin/cf-ssh-validation.sh --skip-customer-controls-expect-no-failure"
-if [[ $? -ne 0 ]]; then
+
+if ! cf ssh auditor -c "/usr/local/bin/cf-ssh-validation.sh --skip-customer-controls-expect-no-failure"; then
      exit 1
 fi
 
@@ -33,8 +35,8 @@ fi
 # Bonus 1 - Ensure lack of customer controls fail validation
 # 6. run auditor on all controls, expect failure
 
-cf ssh auditor -c "/usr/local/bin/cf-ssh-validation.sh --all-controls-expect-failures"
-if [[ $? -ne 0 ]]; then
+
+if ! cf ssh auditor -c "/usr/local/bin/cf-ssh-validation.sh --all-controls-expect-failures"; then
      exit 1
 fi
 
@@ -46,9 +48,9 @@ fi
 # 9. run auditor on all controls, expect success
 # 10. clean up
 
-do stuff...
+# do stuff...
 
-cf ssh auditor -c "/usr/local/bin/cf-ssh-validation.sh --all-controls-expect-no-failure"
-if [[ $? -ne 0 ]]; then
+
+if ! cf ssh auditor -c "/usr/local/bin/cf-ssh-validation.sh --all-controls-expect-no-failure"; then
      exit 1
 fi

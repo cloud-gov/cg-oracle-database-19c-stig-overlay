@@ -30,6 +30,9 @@ if ! cf ssh auditor -c "/usr/local/bin/cf-ssh-validation.sh --skip-customer-cont
      exit 1
 fi
 
+# Cleanup
+# cf delete-all-the-things
+
 
 #######
 # Bonus 1 - Ensure lack of customer controls fail validation

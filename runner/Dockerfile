@@ -90,6 +90,10 @@ RUN chmod 0755 /usr/local/bin/oraquery
 COPY runner/run-validation.sh /usr/local/bin/run-validation.sh
 RUN chmod 0755 /usr/local/bin/run-validation.sh
 
+COPY runner/cf-ssh-validation.sh /usr/local/bin/cf-ssh-validation.sh
+RUN chmod 0755 /usr/local/bin/cf-ssh-validation.sh
+
+
 # Ad hoc query wrapper + the shared connection-discovery library it and
 # run-validation.sh both source. The lib is resolved relative to the script via
 # $(dirname "$0")/lib, so it must sit under /usr/local/bin/lib.

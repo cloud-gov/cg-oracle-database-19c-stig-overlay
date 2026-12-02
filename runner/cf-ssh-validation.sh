@@ -49,7 +49,7 @@ all_controls_expect_no_failure() {
         echo "ERROR: all_controls_expect_no_failure - Unexpected profile failures. Count = $profile_failures"
         return_code=1
     fi
-    if [[ $test_failures -eq 0 ]]; then
+    if [[ $test_failures -ne 0 ]]; then
         echo "ERROR: all_controls_expect_no_failure - Unexpected test failures. Count = $test_failures"
         return_code=1
     fi

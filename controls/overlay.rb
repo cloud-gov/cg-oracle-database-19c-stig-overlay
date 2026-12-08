@@ -253,7 +253,7 @@ include_controls 'oracle-database-19c-stig-baseline' do
         end
       end
     end
-  end unless skip_customer
+  end
 
   control 'SV-270587' do
     impact 0.5

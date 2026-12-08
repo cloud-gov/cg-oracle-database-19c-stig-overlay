@@ -30,6 +30,7 @@
 # live proof (aws-broker#558). Do not treat this output as compliance evidence.
 #
 # Options: --json also writes a timestamped JSON report to OUT_DIR (default /out),
+#   including summary.profile and summary.test counts from the CLI summary,
 #   labeled <service>-<instance-label> by default so different ORCL databases don't
 #   collide (instance-label = CF instance_name / DB_INSTANCE_NAME, else the RDS
 #   host's first DNS label; override the whole thing with RUN_LABEL), plus a
@@ -47,7 +48,7 @@ set -euo pipefail
 # script and db-query.sh cannot drift on how they reach the database.
 LOG_PREFIX=run-validation
 export LOG_PREFIX  # consumed by the sourced lib/db-connect.sh (SC2034)
-# shellcheck source=lib/db-connect.sh
+# shellcheck source=lib/db-connect.sh disable=SC1091
 . "$(dirname "$0")/lib/db-connect.sh"
 
 # --- CLI args --------------------------------------------------------------
@@ -220,10 +221,15 @@ fi
 exec_args=(exec "$PROFILE_SOURCE" --input-file "${input_files[@]}")
 
 # Always print the CLI report; with --json, also write a timestamped, labeled
-# JSON report so local runs can be saved/compared. Exit status is unaffected.
+# JSON report so local runs can be saved/compared. Preserve CINC's exit status
+# unless capturing or adding the requested JSON summary fails.
 reporter_args=(--reporter cli)
 
 if [ -n "$JSON_OUTPUT" ]; then
+    command -v jq >/dev/null 2>&1 || {
+        echo "run-validation: jq is required for the JSON summary" >&2
+        exit 1
+    }
     OUT_DIR="${OUT_DIR:-/out}"
     # On brokered RDS the service is ALWAYS "ORCL", so labeling reports by
     # DB_SERVICE alone collides across different databases. Default the label to
@@ -297,4 +303,49 @@ fi
 
 echo "run-validation: profile ${PROFILE_SOURCE}"
 
-"$AUDITOR" "${exec_args[@]}"
+if [ -z "$JSON_OUTPUT" ]; then
+    exec "$AUDITOR" "${exec_args[@]}"
+fi
+
+# Use the CLI's own totals rather than reinterpreting control results (including
+# inherited controls and mixed pass/skip results). tee keeps stdout visible.
+# Private temporary files can contain report data; remove them on every exit.
+cli_output="$(mktemp "${OUT_DIR}/.validation-cli.XXXXXX")"
+summary_output=""
+trap 'rm -f -- "$cli_output" ${summary_output:+"$summary_output"}' EXIT
+set +e
+"$AUDITOR" "${exec_args[@]}" | tee "$cli_output"
+report_status=("${PIPESTATUS[@]}")
+set -e
+if [ "${report_status[1]}" -ne 0 ]; then
+    echo "run-validation: could not capture the CLI summary" >&2
+    exit 1
+fi
+# 100/101 are normal CINC findings/skips, and still need a JSON summary.
+case "${report_status[0]}" in
+    0 | 100 | 101) ;;
+    *) exit "${report_status[0]}" ;;
+esac
+
+summary_output="$(mktemp "${OUT_DIR}/.validation-summary.XXXXXX")"
+if ! jq -e --rawfile cli "$cli_output" '
+    def totals($text; $pattern):
+        [$text | scan($pattern) | map(tonumber)] as $matches
+        | if ($matches | length) != 1 then
+            error("expected exactly one CLI summary of each kind")
+          else
+            $matches[0] | {success: .[0], failure: .[1], skipped: .[2]}
+          end;
+    # CINC may colorize stdout, even when a JSON reporter is also enabled.
+    ($cli | gsub("\u001b\\[[0-9;]*m"; "")) as $plain
+    | if type != "object" then error("expected a JSON report object") else . end
+    | .summary = {
+        profile: totals($plain; "(?m)^Profile Summary: ([0-9]+) successful controls?, ([0-9]+) control failures?, ([0-9]+) controls? skipped\\r?$"),
+        test: totals($plain; "(?m)^Test Summary: ([0-9]+) successful, ([0-9]+) failures?, ([0-9]+) skipped\\r?$")
+      }
+' "$JSON_PATH" >"$summary_output"; then
+    echo "run-validation: could not add the CLI summary to the JSON report" >&2
+    exit 1
+fi
+mv -- "$summary_output" "$JSON_PATH"
+exit "${report_status[0]}"

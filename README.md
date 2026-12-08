@@ -1,3 +1,11 @@
+---
+title: "Cloud.gov Oracle Database 19c STIG overlay"
+description: "Oracle STIG validation, responsibility overlays, and customer hardening tooling for Cloud.gov."
+status: canonical
+tier: 1
+last_updated: "2026-11-12"
+---
+
 # cg-oracle-database-19c-stig-overlay
 
 Out-of-band **DISA Oracle Database 19c STIG** hardening + assessment material for the STIG-hardened Oracle 19c offering brokered by [`cloud-gov/aws-broker`](https://github.com/cloud-gov/aws-broker).
@@ -45,6 +53,18 @@ make push-cloudgov   # Push an idle Docker image app to Cloud.gov for cf ssh val
 make report-cloudgov # Run validation --json on Cloud.gov (cf ssh) and copy the JSON report into $(RESULTS_DIR)/
 ```
 
+### Cloud.gov Docker image credentials
+
+Cloud.gov staging uses the ECR IAM user's AWS credentials to fetch the image.
+For this deployment, `DOCKER_USER` and `CF_DOCKER_PASSWORD` come from the
+Terraform module `module.cinc_auditor_iam.module.ecr_user`; retrieve them only
+through the approved secure state workflow. Protect Terraform state and keep
+`.env` local, ignored, and permission-restricted. Do not use
+`aws ecr get-login-password` as `CF_DOCKER_PASSWORD`: it returns a Docker token,
+not the AWS secret access key staging needs. For `InvalidSignatureException`,
+check the matching credentials, GovCloud account/region, and clock; share only
+the request ID and timestamp when escalating.
+
 Customer-style database hardening uses the SQLcl buildpack app (`make
 push-sqlcl-cf`). We chose a direct, checksum-verified Oracle SQLcl download because
 it mirrors the customer deployment path for internal testing. GSA Tech Law confirmed
@@ -66,7 +86,7 @@ make harden-customer-cloudgov HARDENING_INPUT=path/to/customer-hardening-input.s
 
 The target runs on the configured `CF_APP_INSTANCE`, connects only through the
 bound service with verified TLS, and removes the temporary in-container input after
-the run. It applies `10`, `11`, `12`, `15`, `20`, `30`, and `60`; it does not run
+the run. It applies `10`, `11`, `12`, `15`, `20`, `30`, `60`, then `16`; it does not run
 assessment-only or rollback scripts. Review `hardening/sql/README.md` before using
 this database-altering operation.
 
@@ -79,19 +99,19 @@ The runner supports two postures, gated by [`docs/RESPONSIBILITY.md`](docs/RESPO
 
 ## Layout
 
-| Path | Purpose |
-| --- | --- |
-| `inspec.yml` | Profile metadata + inputs. `depends` on the cloud-gov fork of the MITRE baseline (`cloudgov` branch); does **not** vendor it. |
-| `controls/overlay.rb` | The overlay itself: `include_controls` all baseline controls, applies in-place overrides (N/A dispositions for OS/host/listener checks unreachable on managed RDS; manual/compensating-control determinations), and skips customer-responsibility controls on a platform-only run. |
-| `control-layers.yml` | **Draft** control → implementation-layer map (`set_by` / `verified_by`). Classifies controls so a future brokered-RDS run can report inherited / not-applicable / parameter-group controls correctly instead of failing them. Currently **93 explicit entries plus 3 pattern-based default rules**; `status: draft` and `benchmark_version: unverified` pending a cited DISA release. No consumer reads it yet (resolver tracked in [#40](https://github.com/cloud-gov/cg-oracle-database-19c-stig-overlay/issues/40)). |
-| `hardening/sql/` | Assessment-first, mostly-idempotent, **non-SYS** (RDS master-user model) SQL: connectivity, inventory, profile limits, **sample-account** lockout, unified audit policies, plus detect-first PUBLIC-grant and network assessments and a validation summary. Parameter-level controls (e.g. `audit_trail`) are set by the broker's RDS parameter group, **not** by these scripts (they remain SQL-_verifiable_). See [`hardening/sql/README.md`](hardening/sql/README.md) for per-script scope and caveats. |
-| `hardening/sql/rollback/` | Reversal for the reversible hardening scripts (`10`, `30`; `20` is only partially reversible). |
-| `runner/` | Containerized CINC Auditor runner: `run-validation.sh`, the pure-Go `oraquery` client, `db-query.sh`, the local 23ai `docker-compose.yml`, and the Cloud.gov SQLcl buildpack app (`sqlcl-cf/`). See [`runner/README.md`](runner/README.md). |
-| `rds-inputs.yml` | Scan-time input file for a brokered RDS run (allowlists, audit users, verify-function names). Non-secret metadata; connection credentials are supplied at scan time, never committed. |
-| `docs/RESPONSIBILITY.md` | The platform-vs-customer responsibility model and how each run posture behaves. **Read this first.** |
-| `docs/adr/` | Architecture Decision Records (MADR). See [ADR-0001](docs/adr/0001-consume-mitre-baseline-via-fork-depends.md) for the baseline-dependency strategy. |
-| `profile/` | Placeholder for additional InSpec/CINC profile material. |
-| `Makefile` | One-command bootstrap/verify (`make verify`, `make check`, `make run`) — the entry point for a new contributor. |
+| Path                      | Purpose                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `inspec.yml`              | Profile metadata + inputs. `depends` on the cloud-gov fork of the MITRE baseline (`cloudgov` branch); does **not** vendor it.                                                                                                                                                                                                                                                                                                                                                                                           |
+| `controls/overlay.rb`     | The overlay itself: `include_controls` all baseline controls, applies in-place overrides (N/A dispositions for OS/host/listener checks unreachable on managed RDS; manual/compensating-control determinations), and skips customer-responsibility controls on a platform-only run.                                                                                                                                                                                                                                      |
+| `control-layers.yml`      | **Draft** control → implementation-layer map (`set_by` / `verified_by`). Classifies controls so a future brokered-RDS run can report inherited / not-applicable / parameter-group controls correctly instead of failing them. Currently **93 explicit entries plus 3 pattern-based default rules**; `status: draft` and `benchmark_version: unverified` pending a cited DISA release. No consumer reads it yet (resolver tracked in [#40](https://github.com/cloud-gov/cg-oracle-database-19c-stig-overlay/issues/40)). |
+| `hardening/sql/`          | Assessment-first, mostly-idempotent, **non-SYS** (RDS master-user model) SQL: connectivity, inventory, profile limits, **sample-account** lockout, unified audit policies, plus detect-first PUBLIC-grant and network assessments and a validation summary. Parameter-level controls (e.g. `audit_trail`) are set by the broker's RDS parameter group, **not** by these scripts (they remain SQL-_verifiable_). See [`hardening/sql/README.md`](hardening/sql/README.md) for per-script scope and caveats.              |
+| `hardening/sql/rollback/` | Reversal for the reversible hardening scripts (`10`, `30`; `20` is only partially reversible).                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| `runner/`                 | Containerized CINC Auditor runner: `run-validation.sh`, the pure-Go `oraquery` client, `db-query.sh`, the local 23ai `docker-compose.yml`, and the Cloud.gov SQLcl buildpack app (`sqlcl-cf/`). See [`runner/README.md`](runner/README.md).                                                                                                                                                                                                                                                                             |
+| `rds-inputs.yml`          | Scan-time input file for a brokered RDS run (allowlists, audit users, verify-function names). Non-secret metadata; connection credentials are supplied at scan time, never committed.                                                                                                                                                                                                                                                                                                                                   |
+| `docs/RESPONSIBILITY.md`  | The platform-vs-customer responsibility model and how each run posture behaves. **Read this first.**                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| `docs/adr/`               | Architecture Decision Records (MADR). See [ADR-0001](docs/adr/0001-consume-mitre-baseline-via-fork-depends.md) for the baseline-dependency strategy.                                                                                                                                                                                                                                                                                                                                                                    |
+| `profile/`                | Placeholder for additional InSpec/CINC profile material.                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| `Makefile`                | One-command bootstrap/verify (`make verify`, `make check`, `make run`) — the entry point for a new contributor.                                                                                                                                                                                                                                                                                                                                                                                                         |
 
 ## Scope on managed RDS (honest limits)
 

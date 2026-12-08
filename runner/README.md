@@ -1,3 +1,11 @@
+---
+title: "STIG profile runner"
+description: "Run the Oracle STIG overlay and save validation reports with CINC summary totals."
+status: canonical
+tier: 2
+last_updated: "2026-11-30"
+---
+
 # STIG profile runner (#7)
 
 Executes the Cloud.gov Oracle 19c STIG **overlay** InSpec profile against an Oracle database using **CINC Auditor** (Apache-2.0 FOSS distribution of InSpec) and a purpose-built pure-Go query client (**oraquery**). The runner uses concise CINC CLI output and CINC's normal exit codes. As controls are dispositioned ([#3](https://github.com/cloud-gov/cg-oracle-database-19c-stig-overlay/issues/3)), this run produces the coverage report referenced by [#6](https://github.com/cloud-gov/cg-oracle-database-19c-stig-overlay/issues/6) — static analysis of the profile proved unreliable, so we run it.
@@ -175,7 +183,22 @@ The MITRE baseline profile is consumed via git `depends` + a committed `inspec.l
 By default the runner emits only the CINC Auditor CLI report and CINC's exit
 status. Pass `--json` (or set `JSON_OUTPUT=1`) to **additionally** write a
 machine-readable JSON report for iteration or coverage analysis. The CLI report
-is still printed and the exit status is unchanged.
+is still printed and CINC's exit status is preserved, including findings/skips
+(100/101). A failure to capture or add the summary returns an error instead.
+
+The saved report includes a top-level `summary` with the exact counts printed
+in CINC's **Profile Summary** (controls) and **Test Summary** (individual tests):
+
+```json
+"summary": {
+  "profile": { "success": 26, "failure": 0, "skipped": 63 },
+  "test": { "success": 49, "failure": 0, "skipped": 63 }
+}
+```
+
+These totals come directly from the CLI summary, including filtered runs using
+`--controls`. If either summary is missing or ambiguous, the runner reports an
+error and leaves the original CINC JSON report intact.
 
 The JSON report is written to `${OUT_DIR:-/out}` with a timestamped, labeled
 filename so multiple runs are distinguishable:

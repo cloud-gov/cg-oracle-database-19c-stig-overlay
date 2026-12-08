@@ -11,9 +11,7 @@
 # same posture as the Docker `cf push --docker-image` app.
 applications:
   - name: cg-sqlcl-oracle-cf
-    # Use the platform's named buildpack, NOT a git URL: a git URL makes the platform
-    # clone + compile from source, and the java-buildpack tags ship no config.yml, so
-    # staging fails ("Failed to read buildpack config.yml … deps/0/config.yml"). Run
+    # Use the platform's installed buildpack. Run
     # `cf buildpacks` for the exact name on your foundation (java_buildpack{,_offline}).
     buildpacks:
       - java_buildpack
@@ -26,6 +24,12 @@ applications:
     memory: 1G
     disk_quota: 1G
     env:
+      # v5.1.1 detection does not search nested vendor/sqlcl/lib JARs. Declare
+      # SQLcl's actual main class so staging selects the Java Main container.
+      # The explicit idle command above remains the app's startup command;
+      # interactive/script execution goes through entrypoint.sh and bin/sql.
+      JBP_CONFIG_JAVA_MAIN: '{ java_main_class: oracle.dbtools.raptor.scriptrunner.cmdline.SqlCli }'
+      CLASSPATH: 'vendor/sqlcl/lib/*:vendor/sqlcl/lib/ext/*'
       # SQLcl 26.x needs Java 11+; the buildpack otherwise defaulted to Java 8 on the
       # cell ("SQLcl requires Java 11 and above"). 17 is the current LTS SQLcl supports.
       JBP_CONFIG_OPEN_JDK_JRE: '{ jre: { version: 17.+ } }'

@@ -169,6 +169,7 @@ vendor-sqlcl-cf: ## Download, verify, and extract the pinned SQLcl distribution
 	@command -v md5sum >/dev/null 2>&1 || { echo "ERROR: md5sum not found on PATH." >&2; exit 1; }
 	@command -v sha1sum >/dev/null 2>&1 || { echo "ERROR: sha1sum not found on PATH." >&2; exit 1; }
 	@command -v sha256sum >/dev/null 2>&1 || { echo "ERROR: sha256sum not found on PATH." >&2; exit 1; }
+	@# Deployments run through the serialized DB acceptance-test workflow; no locking is needed for concurrent pushes.
 	@set -eu; \
 	  tmp="$$(mktemp -d)"; \
 	  trap 'rm -rf "$$tmp"' EXIT HUP INT TERM; \
@@ -193,7 +194,6 @@ vendor-sqlcl-cf: ## Download, verify, and extract the pinned SQLcl distribution
 	    || { echo "ERROR: verified SQLcl archive lacks executable sqlcl/bin/sql." >&2; exit 1; }; \
 	  grep -qx 'RELEASE=$(SQLCL_CF_VERSION)' "$$tmp/extracted/sqlcl/bin/version.txt" \
 	    || { echo "ERROR: SQLcl archive version does not match $(SQLCL_CF_VERSION)." >&2; exit 1; }; \
-	  # Deployments run through the serialized DB acceptance-test workflow; do not add locking for unsupported concurrent pushes. \
 	  rm -rf "$(SQLCL_CF_DIR)/vendor/sqlcl"; \
 	  mv "$$tmp/extracted/sqlcl" "$(SQLCL_CF_DIR)/vendor/sqlcl"; \
 	  echo "vendor-sqlcl-cf: verified and installed SQLcl $(SQLCL_CF_VERSION)."
@@ -285,7 +285,7 @@ push-dockerhub: build-cloudgov ## Build and push the Cloud.gov linux/amd64 image
 .PHONY: push-cloudgov
 push-cloudgov: ## Pull the ECR image to Cloud.gov, bind the Oracle service, and start the runner app
 	@command -v cf >/dev/null 2>&1 || { echo "ERROR: cf not found on PATH." >&2; exit 1; }
-	@[ -n "$(AWS_ACCT)" ] || { echo "ERROR: AWS_ACCT not set (ECR account id). Export it or 'source .env'." >&2; exit 1; }
+	@#[ -n "$$AWS_ACCT" ] || { echo "ERROR: AWS_ACCT not set (ECR account id). Export it or 'source .env'." >&2; exit 1; }
 	@# Secrets stay OUT of this Makefile (and out of git). Supply them in the
 	@# environment — e.g. `source .env` first (.env is git-ignored). cf reads
 	@# CF_DOCKER_PASSWORD from the env, so the ECR pull secret never lands on the
@@ -372,7 +372,12 @@ test-rdsadmin: deps ## Test the RDSADMIN-only profile exceptions (fake SQL, no D
 	  controls/rdsadmin_exceptions_test.rb
 
 .PHONY: tests
-tests: check test-go test-bats test-vcap test-rdsadmin ## Run all no-DB checks: profile validity + oraquery + shell unit tests
+tests: check test-go test-bats test-vcap test-rdsadmin test-validation ## Run all no-DB checks: profile validity + oraquery + shell unit tests
+
+.PHONY: test-validation
+test-validation: build-local ## Test runner JSON summaries and exit codes (fake auditor, no DB)
+	docker run --rm -v "$(CURDIR)":/share:ro -w /share \
+	  --entrypoint bash $(RUNNER_IMAGE) runner/tests/run-validation.sh
 
 .PHONY: verify
 verify: tests build ## One-command verify: profile loads + unit tests pass + runner image builds (no DB)

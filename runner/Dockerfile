@@ -31,7 +31,7 @@ ENV PATH=/opt/cinc-auditor/bin:/opt/cinc-auditor/embedded/bin:/usr/local/sbin:/u
 
 # Run the entire container with the default locale to be en_US.UTF-8
 RUN apt-get update && \
-    apt-get install -y locales && \
+    apt-get install -y locales jq && \
     locale-gen en_US.UTF-8 && \
     update-locale LANG=en_US.UTF-8 && \
     apt-get clean && rm -rf /var/lib/apt/lists/* /tmp/* /var/tmp/*
@@ -90,6 +90,10 @@ RUN chmod 0755 /usr/local/bin/oraquery
 COPY runner/run-validation.sh /usr/local/bin/run-validation.sh
 RUN chmod 0755 /usr/local/bin/run-validation.sh
 
+COPY runner/cf-ssh-validation.sh /usr/local/bin/cf-ssh-validation.sh
+RUN chmod 0755 /usr/local/bin/cf-ssh-validation.sh
+
+
 # Ad hoc query wrapper + the shared connection-discovery library it and
 # run-validation.sh both source. The lib is resolved relative to the script via
 # $(dirname "$0")/lib, so it must sit under /usr/local/bin/lib.
@@ -103,4 +107,4 @@ RUN useradd -u 10001 -m scanner \
     && mkdir -p /out && chown scanner:scanner /out
 USER scanner
 
-ENTRYPOINT ["/usr/local/bin/run-validation.sh"]
+#ENTRYPOINT ["/usr/local/bin/run-validation.sh"]

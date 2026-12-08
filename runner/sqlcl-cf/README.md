@@ -1,9 +1,9 @@
 ---
-title: "Cloud.gov SQLcl buildpack runner"
-description: "Staging and on-demand SQLcl execution through the Cloud.gov Java buildpack."
+title: "SQLcl runner on Cloud.gov"
+description: "Deployment and operation of the bound SQLcl worker using the Java buildpack."
 status: canonical
 tier: 2
-last_updated: "2026-11-13"
+last_updated: "2026-11-23"
 ---
 
 # SQLcl runner — **Cloud.gov (in-boundary)** via the Java buildpack
@@ -36,9 +36,9 @@ or establish rights for customer or other uses.
 The connection discovery and TLS logic are **not duplicated** here. `make
 stage-sqlcl-cf` copies the canonical files into this dir just before `cf push`:
 
-- `runner/lib/db-connect.sh`      → `lib/db-connect.sh`
+- `runner/lib/db-connect.sh` → `lib/db-connect.sh`
 - `runner/sqlcl/sqlcl-connect.sh` → `sqlcl-connect.sh`
-- `hardening/sql/`                → `hardening/`
+- `hardening/sql/` → `hardening/`
 - `runner/certs/rds-govcloud-global-bundle.crt.bundle` → `certs/rds-govcloud-global-bundle.pem`
 
 These staged copies are git-ignored (see `.gitignore`) so the single sources stay
@@ -81,6 +81,31 @@ idle-worker startup, JRE discovery through the entrypoint, and a SELECT-only que
 over verified TLS using the intended bound service. No deployment is authorized
 by the local checks.
 
+### Java application detection during staging
+
+The idle shell command controls startup, but the Java buildpack still needs to
+detect a supported Java application during staging. SQLcl's main JAR is nested
+under `vendor/sqlcl/lib/`, outside the root-level JAR/manifest search performed by
+[Java buildpack v5.1.1](https://github.com/cloudfoundry/java-buildpack/blob/v5.1.1/src/java/containers/java_main.go).
+The manifest therefore explicitly sets:
+
+```yaml
+JBP_CONFIG_JAVA_MAIN: "{ java_main_class: oracle.dbtools.raptor.scriptrunner.cmdline.SqlCli }"
+CLASSPATH: "vendor/sqlcl/lib/*:vendor/sqlcl/lib/ext/*"
+```
+
+The main class matches `Main-Class` in the vendored `dbtools-sqlcl.jar`.
+The buildpack's Java Main configuration selects the container; the classpath
+includes the nested SQLcl libraries. The app still starts with the manifest's
+idle command, and `entrypoint.sh` uses Oracle's `bin/sql` launcher on demand.
+
+If staging reports `No suitable container found for this application`, confirm
+the manifest's `JBP_CONFIG_JAVA_MAIN` was applied and the vendored SQLcl launcher
+and JARs are present. A subsequent missing `deps/0/config.yml` message can follow
+that staging failure; it does not establish that the wrong buildpack was selected.
+After pushing, confirm staging proceeds through Java Main supply/finalization
+and the worker starts before attempting a database connection.
+
 ## Deploy + run (Cloud.gov)
 
 ```bash
@@ -112,11 +137,11 @@ identical to `runner/sqlcl/README.md` — that logic lives in the shared
 
 ## Files
 
-| Path | Purpose |
-| --- | --- |
-| `manifest.yml` | `cf push` config: platform Java buildpack + JRE 17, sleeping worker, no route. |
-| `entrypoint.sh` | cf-ssh entrypoint: resolve+export JAVA_HOME (buildpack JRE), locate vendored SQLcl, ensure truststore, delegate to shared `sqlcl-connect.sh`. |
-| `build-truststore.sh` | Shared truststore builder (PEM→PKCS12 via buildpack `keytool`); called by both `.profile.d` and `entrypoint.sh`. |
-| `.profile.d/10-build-truststore.sh` | Best-effort truststore build at container start; delegates to `build-truststore.sh`. |
-| `vendor/sqlcl/` | Vendored SQLcl distribution (git-ignored; see `vendor/README.md`). |
-| `lib/`, `sqlcl-connect.sh`, `hardening/`, `certs/` | **Staged copies** of the single sources (git-ignored; produced by `make stage-sqlcl-cf`). |
+| Path                                               | Purpose                                                                                                                                       |
+| -------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| `manifest.yml`                                     | `cf push` config: platform Java buildpack + JRE 17, sleeping worker, no route.                                                                |
+| `entrypoint.sh`                                    | cf-ssh entrypoint: resolve+export JAVA_HOME (buildpack JRE), locate vendored SQLcl, ensure truststore, delegate to shared `sqlcl-connect.sh`. |
+| `build-truststore.sh`                              | Shared truststore builder (PEM→PKCS12 via buildpack `keytool`); called by both `.profile.d` and `entrypoint.sh`.                              |
+| `.profile.d/10-build-truststore.sh`                | Best-effort truststore build at container start; delegates to `build-truststore.sh`.                                                          |
+| `vendor/sqlcl/`                                    | Vendored SQLcl distribution (git-ignored; see `vendor/README.md`).                                                                            |
+| `lib/`, `sqlcl-connect.sh`, `hardening/`, `certs/` | **Staged copies** of the single sources (git-ignored; produced by `make stage-sqlcl-cf`).                                                     |

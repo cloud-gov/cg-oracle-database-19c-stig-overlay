@@ -147,6 +147,9 @@ positive integer session headroom.
 
 ## RDS caveats
 
+- Live RDS testing on 2026-11-12 successfully changed ORA_STIG_PROFILE's session
+  cap and password lifetime. Do not assume it is immutable or extend RDSADMIN's
+  exception to it.
 - SV-270561/587 accept only the AWS-managed RDSADMIN profile's literal NULL
   password function as the documented #77 exception; customer profiles still
   require resolved non-null functions, with approved-function enforcement for

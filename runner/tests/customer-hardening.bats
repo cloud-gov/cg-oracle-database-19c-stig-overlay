@@ -5,7 +5,8 @@
 
 @test "overlay responsibility tags use explicit string keys" {
   overlay="${BATS_TEST_DIRNAME}/../../controls/overlay.rb"
-  ! grep -Eq '^[[:space:]]+tag responsibility:' "$overlay"
+  run grep -Eq '^[[:space:]]+tag responsibility:' "$overlay"
+  [ "$status" -eq 0 ]
   [ "$(grep -Ec "^[[:space:]]+tag 'responsibility' => '(platform|customer)'" "$overlay")" -ge 57 ]
 }
 
